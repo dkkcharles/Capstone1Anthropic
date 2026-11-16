@@ -711,3 +711,284 @@ This confirms Model 1's approximate 81–83% with an exact split: the gap is mai
 - **Weights are approximate.** Classified usage is estimated as usage × (1 − none share), which ignores each task's not_classified records. Monthly weights for tasks shown as 0.00% are approximated.
 - **The task catalog changes at the regime break.** Shares are comparable across regimes, but levels are not, for the same reasons as in §3.
 - **Descriptive, not causal.** "Behavior" is everything that differs between platforms on the same task: who the users are, what they are building, and how the API records interactions (§9 Test 1), not only a choice to delegate.
+
+## 12. Tracking the same tasks across releases: subset (`src/task_changes.py`)
+
+### Motivation
+The regression (§10) found the same-task gap roughly stable within each regime. The decomposition (§11) found its small movements came mostly from behavior. Both work with totals over all tasks. This section follows **individual tasks** over time to see what is happening underneath:
+- whether the gap is stable because each task is stable, or because tasks move in opposite directions and cancel out;
+- which kinds of tasks drive the changes;
+- which collaboration patterns shift.
+
+This is the first of two steps. It uses a **fixed subset of tasks**. Whether to extend it to all tasks (including tasks that appear or disappear between periods) depends on what the subset shows; see "Next step" below.
+
+### Method
+- **Data:** the harmonized task panel (§3). Comparisons stay **within a regime** and never cross the 2026-06-26 method change:
+  - weekly: Aug 2025 → Nov 2025 → Feb 2026, plus Aug 2025 → Feb 2026 for the whole regime;
+  - monthly: Apr 2026 → May 2026.
+- **Fixed subset:** only tasks published in *every* period of the regime are followed, so a change cannot come from tasks entering or leaving the data.
+  - Per platform: tasks present on that platform in every period.
+  - For the gap: tasks present on *both* platforms in every period.
+- **Change:** for each task, later period minus earlier period, in pp of automation (classified definition) or of the same-task gap (API − Claude.ai).
+- **Weights:** each task's classified usage, averaged over the two periods compared and renormalized within the subset. Monthly tasks shown as 0.00% get 0.0025%, as in §10–11.
+- **Noise filter:** in the weekly regime, the main results keep only tasks with at least 30 classified records in both periods compared. The unfiltered subset is reported as a check. The monthly release has no counts.
+- **Test:** Wilcoxon signed-rank test on the task-level changes, α = 0.05, two-sided, for each comparison:
+  - **H₀:** the median change across tasks is 0. The typical task did not change.
+  - **H₁:** the median change is not 0. The typical task changed.
+- **Also reported:**
+  - the usage-weighted mean change, which reflects big tasks;
+  - the weighted mean *absolute* change, which shows how much tasks move in either direction;
+  - each occupation group's contribution (weight × change, summed by group, adding up to the weighted mean);
+  - shifts in the five collaboration patterns;
+  - top movers;
+  - a regression-to-the-mean check.
+
+### The subset
+
+| Regime | Subset | Tasks followed | Tasks published per period | Usage covered |
+|:--|:--|--:|--:|--:|
+| Weekly | API | 1,296 | 1,744–1,914 | 94.6–96.1% |
+| Weekly | Claude.ai | 1,523 | 1,807–2,200 | 96.0–98.1% |
+| Weekly | Both platforms (gap) | 904 | — | 85.6–90.6% |
+| Monthly | API | 1,857 | 1,989–2,293 | 97.8–98.5% |
+| Monthly | Claude.ai | 2,293 | 2,400–2,706 | 97.7–99.8% |
+| Monthly | Both platforms (gap) | 1,459 | — | 93.1–96.4% |
+
+The subset covers most usage but leaves out many small tasks: by count, 26–32% of weekly API tasks and 16–31% of weekly Claude.ai tasks.
+
+### Results
+
+**Task-level changes** (pp; weekly = tasks with ≥ 30 classified records):
+
+| Comparison | Measure | Tasks | Weighted mean change | Weighted mean absolute change | Median change | *r* | p | Decision |
+|:--|:--|--:|--:|--:|--:|--:|--:|:--|
+| Aug 2025 → Nov 2025 | API automation | 958 | −1.71 | 4.05 | 0.00 | −0.25 | 3.9 × 10⁻⁷ | Reject H₀ |
+| | Claude.ai automation | 1,213 | −2.98 | 6.05 | −4.82 | −0.55 | 6.3 × 10⁻⁶⁰ | Reject H₀ |
+| | Same-task gap | 678 | −0.03 | 7.66 | +2.93 | +0.29 | 6.6 × 10⁻¹¹ | Reject H₀ |
+| Nov 2025 → Feb 2026 | API automation | 1,006 | −3.17 | 4.89 | 0.00 | −0.37 | 1.2 × 10⁻¹⁴ | Reject H₀ |
+| | Claude.ai automation | 1,316 | +0.10 | 3.71 | 0.00 | +0.01 | 0.66 | Fail to reject H₀ |
+| | Same-task gap | 705 | −3.49 | 6.97 | −2.30 | −0.28 | 1.8 × 10⁻¹⁰ | Reject H₀ |
+| Aug 2025 → Feb 2026 | API automation | 925 | −5.17 | 6.89 | 0.00 | −0.52 | 5.0 × 10⁻²⁷ | Reject H₀ |
+| | Claude.ai automation | 1,224 | −3.17 | 6.22 | −4.79 | −0.52 | 1.0 × 10⁻⁵³ | Reject H₀ |
+| | Same-task gap | 660 | −3.47 | 9.29 | +0.21 | +0.01 | 0.90 | Fail to reject H₀ |
+| Apr 2026 → May 2026 | API automation | 1,857 | +0.43 | 1.01 | +0.23 | +0.17 | 1.3 × 10⁻⁹ | Reject H₀ |
+| | Claude.ai automation | 2,293 | −0.17 | 1.27 | −0.43 | −0.12 | 1.0 × 10⁻⁶ | Reject H₀ |
+| | Same-task gap | 1,459 | +0.70 | 2.11 | +0.67 | +0.17 | 4.7 × 10⁻⁸ | Reject H₀ |
+
+The API's median change is exactly 0 in the weekly releases because many API tasks sit at 100% automation in both periods.
+
+**Unfiltered check** (same-task gap, all 904 weekly tasks in the subset):
+- Aug → Nov: median +3.32, p = 1.5 × 10⁻¹³. Same decision.
+- Nov → Feb: median −1.44, p = 1.4 × 10⁻⁸. Same decision.
+- Aug → Feb: median +0.80, p = 0.025. **This rejects H₀, unlike the main result (p = 0.90).** It would not survive a Bonferroni correction across the 21 rows the script tests. So the typical task's gap across the whole weekly regime is at most a small widening, and depends on whether the smallest tasks are included.
+
+**Contribution by occupation group** (pp; the four largest contributors to each weighted mean change):
+
+| Comparison | Measure | Total | Largest contributions |
+|:--|:--|--:|:--|
+| Aug → Nov 2025 | API automation | −1.71 | Computer & Math −0.89; Life/Physical/Social Science −0.21; Education −0.16; Arts/Media −0.15 |
+| | Claude.ai automation | −2.98 | Arts/Media −0.75; Education −0.66; Office/Admin −0.50; Life/Physical/Social Science −0.21 |
+| | Same-task gap | −0.03 | Computer & Math −1.07; Arts/Media +0.38; Office/Admin +0.38; Business/Financial +0.14 |
+| Nov 2025 → Feb 2026 | API automation | −3.17 | Computer & Math −1.76; Office/Admin −0.29; Education −0.26; Arts/Media −0.16 |
+| | Claude.ai automation | +0.10 | Sales +0.25; Arts/Media −0.19; Computer & Math −0.09; Education −0.07 |
+| | Same-task gap | −3.49 | Computer & Math −1.36; Education −0.72; Office/Admin −0.26; Life/Physical/Social Science −0.24 |
+| Aug 2025 → Feb 2026 | API automation | −5.17 | Computer & Math −2.75; Life/Physical/Social Science −0.40; Office/Admin −0.39; Education −0.34 |
+| | Claude.ai automation | −3.17 | Arts/Media −0.92; Education −0.68; Office/Admin −0.50; Life/Physical/Social Science −0.21 |
+| | Same-task gap | −3.47 | Computer & Math −2.38; Education −0.67; Production −0.27; Life/Physical/Social Science −0.26 |
+| Apr → May 2026 | Same-task gap | +0.70 | Office/Admin +0.15; Arts/Media +0.11; Community/Social Service +0.08; Management +0.08 |
+
+**Collaboration-pattern shifts within tasks** (usage-weighted mean change, pp of classified conversations):
+
+| Comparison | Platform | Directive | Feedback loop | Task iteration | Learning | Validation |
+|:--|:--|--:|--:|--:|--:|--:|
+| Aug → Nov 2025 | API | −1.73 | +0.02 | +0.40 | +0.05 | +1.26 |
+| | Claude.ai | **−7.47** | **+4.49** | +2.43 | +0.22 | +0.33 |
+| Nov 2025 → Feb 2026 | API | −1.98 | −1.19 | **+3.62** | +0.22 | −0.67 |
+| | Claude.ai | +0.62 | −0.52 | −1.12 | +0.95 | +0.06 |
+| Aug 2025 → Feb 2026 | API | −3.81 | −1.37 | +4.36 | +0.20 | +0.62 |
+| | Claude.ai | −6.70 | +3.53 | +1.49 | +1.28 | +0.39 |
+| Apr → May 2026 | API | +1.33 | −0.90 | −0.17 | −0.09 | −0.17 |
+| | Claude.ai | −0.60 | +0.43 | +0.54 | −0.35 | −0.03 |
+
+**Regression to the mean.** In every comparison, tasks with a larger starting gap tended to see it shrink (Spearman correlation between starting gap and change, all p < 0.001):
+- Aug → Nov 2025: −0.22;
+- Nov 2025 → Feb 2026: −0.28;
+- Aug 2025 → Feb 2026: −0.24;
+- Apr → May 2026: −0.19.
+
+Part of each task's movement is therefore noise reverting toward its average, not real change.
+
+**Top movers** (same-task gap, among the half of tasks with the most usage):
+- **Aug 2025 → Feb 2026, gap narrowed most:** three mathematics tasks, e.g. "conduct research to extend mathematical knowledge…" went from +55.7 to −26.6 (−82.3 pp). Also "organize material and complete writing assignment…" (−50.0) and "provide information and advice regarding drug interactions…" (−41.1).
+- **Aug 2025 → Feb 2026, gap widened most:** "share information about religious issues…" (+52.2), "direct or provide home health services" (+40.7), "analyze records… to diagnose medical condition of patient" (+40.2).
+- **Apr → May 2026:** the largest moves are about ±20 pp, e.g. "prepare course materials…" (+23.4) and "develop master course documentation…" (−19.7).
+- Each of these tasks carries at most 0.3% of usage. Given the regression to the mean above, they are read as illustrations, not findings.
+
+![Same tasks before vs. after](figures/task_changes_scatter.png)
+
+*Figure: each task's automation share in the first vs. last period of each regime, by platform (point size = usage; dashed line = no change). Points below the line lost automation. Source: `src/task_changes.py`.*
+
+### Conclusions
+- **The weekly gap's stability hides two opposite movements.**
+  - From Aug to Nov 2025 the usage-weighted gap barely moved (−0.03 pp), but the typical task's gap *widened* (median +2.93 pp, H₀ rejected). Computer & Mathematical tasks pulled the gap down (−1.07 pp) while Office/Admin and Arts/Media pushed it up (+0.38 pp each).
+  - Across the whole weekly regime (Aug → Feb) the usage-weighted gap fell 3.47 pp, two-thirds of it from Computer & Mathematical tasks (−2.38 pp). The typical task's gap did not change significantly (median +0.21, p = 0.90).
+  - In short: **the gap narrowed on big coding tasks and held or widened slightly on typical tasks.**
+- **API automation fell within tasks, led by coding.** API automation fell 5.17 pp (usage-weighted) from Aug 2025 to Feb 2026, about half of it in Computer & Mathematical tasks (−2.75 pp). Most of the shift went from directive to task iteration (+3.62 pp from Nov to Feb).
+  - The 2026-03-24 report says its API sample includes Claude Code, which "splits coding work into smaller API calls" (§7). So this within-task change is consistent with Claude Code traffic, which is more iterative, making up more of the API's coding tasks. It is not necessarily businesses changing how they work.
+- **Claude.ai's directive drop happened within tasks.** From Aug to Nov 2025, directive fell 7.47 pp *within the same tasks*, with feedback loop (+4.49) and task iteration (+2.43) taking its place. Claude.ai automation then held steady from Nov to Feb (p = 0.66).
+  - The 2026-01-15 report's "directive fell 7pp to 32%" was therefore not caused by consumers switching tasks. They used Claude more collaboratively on the same tasks.
+  - The classifying model also changed between these releases (Sonnet 4 → Sonnet 4.5), so part of this may come from the classifier.
+- **The monthly regime barely changed.** From April to May 2026 tasks moved about 1–2 pp on average and the gap widened by 0.7 pp. That is statistically significant with 1,459 tasks, but practically negligible.
+- **Individual tasks are noisy.** Weekly tasks move 4–10 pp on average in either direction, the largest moves revert toward the mean, and the monthly release shows far smaller movement. Totals and group contributions are reliable; single tasks are not.
+
+### Next step: extend to all tasks?
+The weekly results differ between the usage-weighted change (driven by big coding tasks) and the typical task. The subset leaves out mostly small tasks, which matter most for the typical-task result, and the unfiltered check already moved one decision (Aug → Feb, p = 0.90 vs. 0.025). Extending the weekly analysis to all tasks is therefore worthwhile:
+- compare consecutive periods using every task present in *both*;
+- count the tasks that enter or leave between periods as their own group.
+
+The monthly subset already covers 98–100% of usage with little change, so extending it would add little.
+
+### Limitations
+- **Fixed subset only.** Tasks that appear or disappear between periods are excluded; that is the next step.
+- **Classifier and catalog changes within the weekly regime.** Each weekly release used a different classifying model, and 2026-03-24 moved to the 2019 O*NET catalog. Within-regime changes may partly be methodological.
+- **Noise and regression to the mean.** Weekly samples are one week long, and tasks with extreme values revert. The ≥ 30-record filter and usage weighting reduce this but do not remove it.
+- **Many tests.** The script runs 21 tests. Most p-values are far below any correction, but borderline results (such as the unfiltered Aug → Feb gap, p = 0.025) should not be over-read.
+- **Two time scales.** Weekly comparisons span 3–6 months; the monthly one spans a single month. Sizes of change are not comparable across regimes.
+
+## 13. Tracking the same tasks across releases: all tasks (`src/task_changes_all.py`)
+
+### Motivation
+Section 12 followed a fixed subset: tasks published in every period of a regime. It recommended extending the weekly analysis to all tasks for two reasons:
+- the subset leaves out many small tasks (26–32% of weekly API tasks by count);
+- the unfiltered check changed one decision. For the typical task's gap from Aug 2025 to Feb 2026, the main result was p = 0.90 but the unfiltered one was p = 0.025.
+
+This section accounts for **every** task, to answer two questions:
+1. Do tasks that appear or disappear between releases change the conclusions?
+2. Was the Aug → Feb disagreement caused by tasks left out of the subset, or by the small-task filter?
+
+As before, comparisons stay within a regime. The monthly regime is included for completeness, although §12 expected little from it.
+
+### Method
+**1. Task flows.** For each comparison and platform, every published task falls into exactly one group:
+- **continuing:** published in both periods;
+- **new:** only in the later period;
+- **dropped:** only in the earlier period.
+
+For each group: count, share of classified usage, and usage-weighted automation.
+
+**2. Typical-task test on all continuing tasks.** Same test as §12, but using every task present in *both* periods of the comparison, not only tasks present in every period of the regime. Wilcoxon signed-rank, α = 0.05, two-sided:
+- **H₀:** the median task-level change is 0. The typical task did not change.
+- **H₁:** the median change is not 0. The typical task changed.
+
+Weekly: the main result keeps tasks with ≥ 30 classified records in both periods; the unfiltered result is reported alongside. Bonferroni-adjusted p-values (21 tests) are given as a stricter check.
+
+**3. Exact decomposition of each change** (Foster–Haltiwanger–Krizan). Notation:
+- A is the platform's automation share over all published tasks: the same rebuilt share as §11.
+- w is each task's share of classified usage; a is its automation share.
+- Subscripts 0 and 1 are the earlier and later period.
+
+The change in A splits into five parts that add up exactly:
+
+| Part | Formula | Meaning |
+|:--|:--|:--|
+| Within | Σ_continuing w₀ · Δa | The same task's automation changed. |
+| Between | Σ_continuing Δw · (a₀ − A₀) | Usage moved between continuing tasks with different automation levels. |
+| Cross | Σ_continuing Δw · Δa | Usage moved toward tasks whose automation was also changing. |
+| Entry | Σ_new w₁ · (a₁ − A₀) | New tasks, compared with the earlier average. |
+| Exit | − Σ_dropped w₀ · (a₀ − A₀) | Dropped tasks, compared with the earlier average. |
+
+The gap's parts are the API's parts minus Claude.ai's. Weights follow §11–12: usage × (1 − none share), with monthly tasks shown as 0.00% given 0.0025%.
+
+**Consistency check.** The parts add up to the change with a remainder of 0.000 in every row. The gap changes match §11's rebuilt gaps (Aug → Nov +1.74, Nov → Feb −1.97, Apr → May +0.97).
+
+### Results
+
+**Task flows** (automation = usage-weighted, % of classified):
+
+| Comparison | Platform | Continuing | New | Dropped | New tasks' usage (later period) | Dropped tasks' usage (earlier period) | Automation, continuing (before → after) | Automation, new | Automation, dropped |
+|:--|:--|--:|--:|--:|--:|--:|:--|--:|--:|
+| Aug → Nov 2025 | API | 1,414 | 500 | 330 | 4.33% | 2.90% | 87.3 → 85.1 | 87.3 | 93.2 |
+| | Claude.ai | 1,574 | 513 | 233 | 2.93% | 1.47% | 51.1 → 47.2 | 40.6 | 53.0 |
+| Nov 2025 → Feb 2026 | API | 1,613 | 284 | 301 | 2.39% | 1.80% | 85.0 → 81.8 | 88.2 | 92.4 |
+| | Claude.ai | 1,921 | 279 | 166 | 1.25% | 0.71% | 47.0 → 45.7 | 56.1 | 47.4 |
+| Aug 2025 → Feb 2026 | API | 1,413 | 484 | 331 | 4.16% | 2.49% | 87.4 → 81.7 | 88.1 | 93.8 |
+| | Claude.ai | 1,602 | 598 | 205 | 3.68% | 1.28% | 51.1 → 45.9 | 45.0 | 52.0 |
+| Apr → May 2026 | API | 1,857 | 436 | 132 | 3.14% | 1.82% | 93.8 → 94.3 | 90.4 | 90.1 |
+| | Claude.ai | 2,293 | 413 | 107 | 3.14% | 0.41% | 49.4 → 49.0 | 47.5 | 55.3 |
+
+New and dropped tasks are numerous (up to 598 new tasks in a comparison) but small: 1.3–4.3% of usage for new tasks and 0.4–2.9% for dropped ones. In the weekly regime, dropped API tasks were more automated than continuing ones (92–94% vs. 85–87%), so their leaving lowers the API's total slightly (exit −0.13 to −0.17 pp).
+
+**Typical-task test on all continuing tasks** (pp; weekly "main" = ≥ 30 classified records):
+
+| Comparison | Measure | Variant | Tasks | Weighted mean change | Median change | *r* | p | Decision | Bonferroni p |
+|:--|:--|:--|--:|--:|--:|--:|--:|:--|--:|
+| Aug → Nov 2025 | API automation | main | 988 | −1.69 | 0.00 | −0.24 | 1.1 × 10⁻⁶ | Reject H₀ | 2.3 × 10⁻⁵ |
+| | Claude.ai automation | main | 1,217 | −2.96 | −4.82 | −0.55 | 2.8 × 10⁻⁵⁹ | Reject H₀ | < 0.001 |
+| | Same-task gap | main | 693 | +0.01 | +3.17 | +0.30 | 1.4 × 10⁻¹¹ | Reject H₀ | < 0.001 |
+| | Same-task gap | no minimum | 972 | +0.33 | +3.35 | +0.29 | 3.3 × 10⁻¹⁴ | Reject H₀ | < 0.001 |
+| Nov 2025 → Feb 2026 | API automation | main | 1,132 | −3.07 | 0.00 | −0.36 | 1.7 × 10⁻¹⁴ | Reject H₀ | < 0.001 |
+| | Claude.ai automation | main | 1,495 | +0.11 | 0.00 | +0.02 | 0.55 | Fail to reject H₀ | 1.00 |
+| | Same-task gap | main | 811 | −3.41 | −2.21 | −0.27 | 7.3 × 10⁻¹¹ | Reject H₀ | < 0.001 |
+| | Same-task gap | no minimum | 1,149 | −3.32 | −1.26 | −0.21 | 2.0 × 10⁻⁹ | Reject H₀ | < 0.001 |
+| Aug 2025 → Feb 2026 | API automation | main | 968 | −5.17 | 0.00 | −0.53 | 3.6 × 10⁻²⁹ | Reject H₀ | < 0.001 |
+| | Claude.ai automation | main | 1,240 | −3.17 | −4.76 | −0.51 | 2.5 × 10⁻⁵³ | Reject H₀ | < 0.001 |
+| | Same-task gap | main | 689 | −3.43 | +0.16 | −0.00 | 1.00 | **Fail to reject H₀** | 1.00 |
+| | Same-task gap | no minimum | 981 | −3.07 | +0.56 | +0.09 | 0.024 | **Reject H₀** | 0.50 |
+| Apr → May 2026 | API automation | main | 1,857 | +0.43 | +0.23 | +0.17 | 1.3 × 10⁻⁹ | Reject H₀ | < 0.001 |
+| | Claude.ai automation | main | 2,293 | −0.17 | −0.43 | −0.12 | 1.0 × 10⁻⁶ | Reject H₀ | < 0.001 |
+| | Same-task gap | main | 1,459 | +0.70 | +0.67 | +0.17 | 4.7 × 10⁻⁸ | Reject H₀ | < 0.001 |
+
+The unfiltered platform-level results match the main ones in every case: Claude.ai Nov → Feb is still not significant (p = 0.21), and every other platform-level row still rejects H₀.
+
+**Exact decomposition of the change** (pp; within + between + cross + entry + exit = change):
+
+| Comparison | Measure | Before | After | Change | Within | Between | Cross | Entry | Exit |
+|:--|:--|--:|--:|--:|--:|--:|--:|--:|--:|
+| Aug → Nov 2025 | API automation | 87.5 | 85.2 | −2.36 | −1.78 | −0.73 | +0.32 | −0.01 | −0.17 |
+| | Claude.ai automation | 51.1 | 47.0 | −4.11 | −2.74 | −0.33 | −0.71 | −0.31 | −0.03 |
+| | **Gap** | 36.4 | 38.1 | **+1.74** | +0.96 | −0.40 | +1.02 | +0.30 | −0.14 |
+| Nov 2025 → Feb 2026 | API automation | 85.2 | 82.0 | −3.15 | −2.66 | +0.17 | −0.61 | +0.07 | −0.13 |
+| | Claude.ai automation | 47.0 | 45.8 | −1.19 | −0.17 | **−1.81** | +0.69 | +0.11 | −0.00 |
+| | **Gap** | 38.1 | 36.2 | **−1.97** | **−2.49** | +1.99 | −1.30 | −0.04 | −0.13 |
+| Aug 2025 → Feb 2026 | API automation | 87.5 | 82.0 | −5.52 | **−4.84** | −0.44 | −0.10 | +0.02 | −0.16 |
+| | Claude.ai automation | 51.1 | 45.8 | −5.29 | −2.95 | −1.48 | −0.62 | −0.23 | −0.01 |
+| | **Gap** | 36.4 | 36.2 | **−0.23** | −1.90 | +1.04 | +0.52 | +0.25 | −0.14 |
+| Apr → May 2026 | API automation | 93.7 | 94.2 | +0.48 | +0.40 | +0.08 | +0.04 | −0.10 | +0.07 |
+| | Claude.ai automation | 49.4 | 48.9 | −0.50 | −0.16 | −0.25 | +0.00 | −0.06 | −0.02 |
+| | **Gap** | 44.3 | 45.3 | **+0.97** | +0.56 | +0.33 | +0.04 | −0.04 | +0.09 |
+
+![What moved the automation gap, all tasks](figures/task_changes_all.png)
+
+*Figure: each comparison's change in the API − Claude.ai gap, split into the five parts; the black mark is the total change. Source: `src/task_changes_all.py`.*
+
+### Conclusions
+**1. New and dropped tasks do not change the conclusions.** Together they move the gap by 0.3 pp or less in every comparison, and every platform-level test decision is the same as in §12. The subset in §12 was representative.
+
+**2. The Aug → Feb disagreement comes from the smallest tasks, not from tasks left out.** With every continuing task included, the typical task's gap across the whole weekly regime:
+- shows no change with the ≥ 30-record filter (median +0.16, p = 1.00);
+- shows a small widening without it (median +0.56, p = 0.024), which does not survive Bonferroni (p = 0.50).
+
+This repeats §12's pattern, so the disagreement is caused by tasks with fewer than 30 classified records, the noisiest ones. The careful conclusion: **the typical task's gap did not change across the weekly regime as a whole.** It widened from Aug to Nov 2025 (median +3.2 pp) and narrowed from Nov 2025 to Feb 2026 (median −2.2 pp), and every version of the test agrees on those two steps.
+
+**3. Within the same tasks, the gap narrowed. Shifts in usage offset it.** Across the weekly regime the total gap barely moved (−0.23 pp), but the decomposition shows two opposite forces:
+- **Within continuing tasks: −1.90 pp.** API automation fell 4.84 pp within the same tasks, faster than Claude.ai's 2.95 pp.
+- **Shifts in usage among continuing tasks: +1.04 pp,** plus a +0.52 pp cross term. Claude.ai's usage moved toward less-automated tasks (between −1.48 pp), which widens the gap.
+
+The Nov 2025 → Feb 2026 step shows this most clearly: within tasks −2.49 pp, usage shifts +1.99 pp.
+
+**4. Each platform changed for a different reason.**
+- **API:** the 5.5 pp drop in automation across the weekly regime is 88% within continuing tasks (−4.84 pp). That is behavior on the same tasks, consistent with Claude Code making up more of the API's coding tasks (§7, §12).
+- **Claude.ai:**
+  - From Aug to Nov 2025 its automation fell mostly within tasks (−2.74 of −4.11 pp), matching §12's within-task directive drop.
+  - From Nov 2025 to Feb 2026 it fell through a shift in usage toward less-automated tasks. The usage-shift part (−1.81 pp) is larger than the whole fall (−1.19 pp) and is partly offset by the cross term (+0.69); the within-task change was only −0.17 pp. This explains why §12 found no significant within-task change on Claude.ai then: the change was in *which* tasks consumers used Claude for, not *how*.
+- **Monthly:** all changes are under 1 pp. From April to May 2026 the gap widened 0.97 pp, mostly within tasks (+0.56).
+
+### How this relates to §11 and §12
+- **§11** splits the gap *at one point in time*. This section splits the *change* in the gap between two points. They answer different questions and agree where they overlap: §11's own within-regime changes were mostly behavior, and so are this section's within-task parts.
+- **§12** measured the within-task change with weights averaged over both periods, over tasks published on both platforms in every period. This section weights by the earlier period and works on each platform's total. So the sizes differ: for example, the within-task gap change across the weekly regime is −3.47 pp in §12 and −1.90 pp here. The direction and the story are the same, and §12 is not revised.
+
+### Limitations
+- **Decomposition conventions.** FHK uses earlier-period weights for the within part and keeps a separate cross term. Other conventions, such as averaging both periods' weights, move amounts between within, between and cross. The totals and the entry/exit parts do not depend on the choice.
+- **New and dropped are relative to what is published.** A task "appears" when it crosses the privacy threshold, not necessarily when people start using Claude for it.
+- **The same method caveats as §12 apply:** classifier and O*NET catalog changes within the weekly regime, one-week samples, regression to the mean for individual tasks, and many tests.
+- **The monthly regime has only one comparison,** a single month apart.

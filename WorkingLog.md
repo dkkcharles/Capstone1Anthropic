@@ -75,8 +75,44 @@
 
 **Week of Nov 2nd 2026:
 - Regression with task fixed effects (gap on the same tasks, and how it changes by period)
+  (src/regression.py, NOTES.md §10); weighted least squares, errors clustered by task, alpha = 0.05
+  - Model 1: on the same task the API is 28–30 pp more automated (weekly) and 36–37 pp (monthly),
+    about 81–83% of the overall gap. The gap is statistically different between periods but
+    only moves by about ±1.5 pp, so it is practically stable within each regime; the ~8 pp
+    step at June 2026 coincides with the method change and is not read as a trend
+  - Model 2: work use (+) and human-with-AI time (−) predict automation the same way on both
+    platforms; on tasks people could do alone, consumers automate much less, businesses barely
+  - Model 3: the gap is largest on tasks humans can do themselves and tasks that take humans
+    long (+8 to +14 pp per SD in both regimes); consumers collaborate there, businesses delegate
+  - Left out AI education years and personal use (overlap with other predictors) and AI
+    autonomy (a measure of delegation, not a task characteristic)
 - Formal decomposition of the gap into task mix vs. behavior on the same task, per release
-  
+  (src/decomposition.py, NOTES.md §11)
+  - Behavior on the same task is 77–83% of the gap in every period, task mix 16–19%, tasks on
+    one platform only 4% or less; holds whichever platform's figures are used as the starting point
+  - The split barely changes at the June 2026 method change: the gap got bigger, but where it
+    comes from did not change
+- Decided the order of analysis: hypothesis tests first, to check the gap is not a measurement
+  artifact before explaining it with the regression and decomposition
+
 **Week of Nov 9th 2026:
+- Track what changed for the same tasks across releases, within each regime. First did a subset of tasks but then expanded to include all tasks.
+  - Subset (src/task_changes.py, NOTES.md §12): tasks present in every period of a regime
+    (95–100% of usage). The stable weekly gap hides two opposite movements: big coding tasks
+    narrowed the gap while typical tasks held or widened slightly. The API's automation drop
+    happened within tasks, led by coding (consistent with Claude Code's growing share), and
+    Claude.ai's directive drop happened within tasks, not through task switching
+  - One result depended on a filter: the typical task's gap across the whole weekly regime was
+    unchanged with a ≥30-record filter (p = 0.90) but widened slightly without it (p = 0.025),
+    so I extended the analysis to all tasks
+  - All tasks (src/task_changes_all.py, NOTES.md §13): new and dropped tasks are only 0.4–4%
+    of usage and move the gap by 0.3 pp or less, so the subset was representative. The
+    disagreement came from the smallest tasks, not from tasks left out: the typical task's gap
+    did not change across the weekly regime as a whole
+  - Exact decomposition of each change: within the same tasks the gap narrowed (−1.9 pp,
+    API automation fell faster), but shifts in usage pushed the other way, so the overall gap
+    barely moved (−0.2 pp). Claude.ai's Nov → Feb drop came from shifting toward
+    less-automated tasks, not from behavior on the same tasks
 - Upcoming:
-  - Track what changed for the same tasks across releases, within each regime
+  - Fractional-logit robustness check for the regression (the outcome is bounded 0–100)
+  - Update PROFILE.md / prepare a summary of findings for the check-in

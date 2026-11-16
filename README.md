@@ -32,6 +32,8 @@ venv/Scripts/python src/hypothesis_tests.py
 venv/Scripts/python src/harmonize.py
 venv/Scripts/python src/regression.py
 venv/Scripts/python src/decomposition.py
+venv/Scripts/python src/task_changes.py
+venv/Scripts/python src/task_changes_all.py
 ```
 
 - `src/fetch.py`: downloads the data into git-ignored `data/` at the pinned commit and verifies checksums.
@@ -43,5 +45,7 @@ venv/Scripts/python src/decomposition.py
 - `src/harmonize.py`: builds the harmonized task × platform × period panel (`data/processed/task_panel.csv`) used by the regression.
 - `src/regression.py`: weighted regressions on the harmonized panel (same-task gap per period, predictors of automation and of the gap).
 - `src/decomposition.py`: splits each period's gap into behavior on the same task, task mix, and tasks on one platform only.
+- `src/task_changes.py`: follows a fixed subset of tasks (present in every period of a regime) across releases.
+- `src/task_changes_all.py`: follows every task across releases (continuing, new and dropped), with an exact decomposition of each change.
 
 Write-ups: `NOTES.md` (provenance, verification, harmonization, raw examples) and `PROFILE.md` (exploratory profile).
