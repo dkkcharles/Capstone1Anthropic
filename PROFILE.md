@@ -141,3 +141,111 @@ For each task published on both platforms in the same period, automation share i
 - **Measurement asymmetry.** An API record is a single prompt–response pair; a Claude.ai record is a whole conversation. Iteration-type patterns are structurally harder to observe on the API, so part of the gap may be mechanical. The editing-task example in `NOTES.md` §8 shows a ~50 pp gap on one task. Directive and feedback loop should be compared separately.
 - **Geography is out of scope.** API data is global-only in every release, so geography cannot explain the API vs. Claude.ai gap.
 - **Few time points.** Five periods per platform, three in one regime and two in the other, so any trend claim rests on very few observations.
+
+# From profile to analysis
+
+Sections 1–6 described the data. Sections 7–12 follow the questions they raised, in the order they were answered. Each step builds on the one before:
+1. Section 6 flagged a **measurement asymmetry**, so the first question was whether the gap is real or an artifact of how the API is recorded (§7).
+2. Once the gap was shown to be real, a **regression** measured it on the same task and asked which task characteristics go with it (§8).
+3. Section 4's first look suggested most of the gap is not task mix; a **decomposition** made that exact (§9).
+4. The gap looked stable in totals, so individual **tasks were tracked** across releases to see what was moving underneath (§10).
+5. Finally, the regression and decomposition were **checked for robustness** (§11).
+
+These sections are summaries. The numbers come from the analysis scripts named in each section (all run on the harmonized panel from `src/harmonize.py`), and the full write-ups, hypotheses and limitations are in `NOTES.md` §9–15. All tests use α = 0.05.
+
+## 7. Is the gap a measurement artifact?
+
+Section 6 noted that an API record is one prompt–response pair while a Claude.ai record is a whole conversation, so multi-turn patterns are harder to see on the API. Three paired tests on tasks published on both platforms (Wilcoxon signed-rank, `src/hypothesis_tests.py`, `NOTES.md` §9) checked whether this explains the gap.
+
+![Measurement-asymmetry tests](figures/hypothesis_tests.png)
+
+*Figure 6. Per-task API minus Claude.ai differences on shared tasks, one box per period. The blue line is the median; the dashed line is no difference. Source: `src/hypothesis_tests.py`.*
+
+| Test | Question | Result (all periods) |
+|:--|:--|:--|
+| T1 | Does the API show less feedback loop on the same task? | Yes: H₀ rejected. The asymmetry is real. |
+| T2 | Using only single-turn patterns, is the API still more automated? | Yes: 18–26 pp higher. The asymmetry does not explain the gap. |
+| T3 | Does the API delegate more decision-making (AI autonomy)? | No, less: lower on 90–96% of shared tasks. |
+
+- **The gap is not a recording artifact.** Even after removing the patterns that need several turns to observe, businesses automate the same tasks far more.
+- **"Automation" means handing off execution, not judgement.** Businesses delegate more of the *doing* but less of the *deciding*.
+
+## 8. The gap on the same task, and what predicts it
+
+With the gap shown to be real, weighted regressions with task fixed effects (`src/regression.py`, `NOTES.md` §10) compared each task only with itself.
+
+![Overall vs. same-task gap](figures/regression_gap_by_period.png)
+
+*Figure 7. Grey: the overall gap from §1 (different task mixes). Blue: the gap on the same task (Model 1), with 95% intervals clustered by task. Source: `src/regression.py`.*
+
+- **On the same task, the API is 28–30 pp more automated in the weekly releases and 36–37 pp in the monthly release,** about 81–83% of the overall gap.
+- **The gap is stable within each regime.** Its period-to-period changes are statistically significant but small (within about 3 pp; see §11). The ~8 pp step at June 2026 coincides with the method change and is not read as a trend.
+
+![Task characteristics associated with automation](figures/regression_coefficients.png)
+
+*Figure 8. Left: how task characteristics relate to the automation level on each platform (Model 2). Right: how they relate to the size of the same-task gap (Model 3). Effects are pp per 1 SD, with 95% intervals. Source: `src/regression.py`.*
+
+- **On both platforms,** tasks done more for work are automated more, and tasks that take long even with AI are automated less.
+- **The gap is largest on tasks people could do themselves and on tasks that take people long** (+8 to +14 pp per SD, in both regimes). On those tasks consumers collaborate with Claude while businesses keep delegating.
+
+## 9. Where the gap comes from
+
+Section 4 suggested most of the gap is not task mix, but its comparison was approximate. An exact decomposition (`src/decomposition.py`, `NOTES.md` §11) splits each period's gap into three parts that add up to the whole.
+
+![Decomposition of the gap](figures/gap_decomposition.png)
+
+*Figure 9. Each period's gap split into behavior on the same task (blue), task mix among shared tasks (orange) and tasks on one platform only (grey). Source: `src/decomposition.py`.*
+
+| Part | Share of the gap |
+|:--|--:|
+| Behavior on the same task | 77–83% |
+| Task mix (businesses use Claude for more-automated tasks, such as coding) | 16–19% |
+| Tasks published on one platform only | ≤ 4% |
+
+- **The gap is mainly *how* businesses use Claude, not *which* tasks they bring to it.** This holds whichever platform is used as the reference, and the bootstrap intervals for behavior and task mix never overlap.
+- **The split barely changed at the method change.** The gap grew by about 8 pp, but where it comes from stayed the same.
+
+## 10. What changed underneath a stable gap
+
+The totals in §8–9 looked stable, so individual tasks were followed across releases within each regime. This was done first for tasks present in every period (`src/task_changes.py`, `NOTES.md` §12) and then for all tasks, including new and dropped ones (`src/task_changes_all.py`, `NOTES.md` §13).
+
+![Same tasks before vs. after](figures/task_changes_scatter.png)
+
+*Figure 10. Each task's automation in the first vs. last period of each regime, by platform. Points below the dashed line lost automation. Source: `src/task_changes.py`.*
+
+![What moved the gap, all tasks](figures/task_changes_all.png)
+
+*Figure 11. Each within-regime change in the gap split into changes within continuing tasks, shifts in usage among them, and new and dropped tasks. The black mark is the total change. Source: `src/task_changes_all.py`.*
+
+- **The stable weekly gap hides opposite movements.** Big coding tasks narrowed the gap, while typical tasks held steady or widened slightly. Within the same tasks the gap narrowed by 1.9 pp from Aug 2025 to Feb 2026, but shifts in usage pushed the other way, so the total barely moved (−0.2 pp).
+- **API automation fell within tasks, led by coding.** This is consistent with Claude Code, which is more iterative, making up more of the API's coding traffic, not necessarily with businesses changing how they work.
+- **Claude.ai's directive drop (Aug → Nov 2025) happened within the same tasks.** Consumers used Claude more collaboratively; they did not switch tasks.
+- **New and dropped tasks hardly matter.** They are 0.4–4% of usage and move the gap by 0.3 pp or less.
+- **The monthly regime barely changed:** tasks moved 1–2 pp on average from April to May 2026.
+
+## 11. Robustness
+
+The regression and decomposition carry the main conclusions, so they were checked last: first the model's form, then the data choices (`src/robustness_logit.py`, `src/robustness_data.py`, `NOTES.md` §14–15). What counts as robust was decided before running each check.
+
+| Check | Why | Result |
+|:--|:--|:--|
+| Fractional logit | Automation is bounded at 0–100%, which a linear model handles badly | 42 of 43 effects agree in sign and significance; the same-task gap is identical |
+| No coding tasks | Coding dominates API usage, and Claude Code leaves the API at the break | The gap gets **larger** (+3.3 to +4.3 pp); the step at the break is unchanged (+7.4 pp) |
+| Validation counted as automation | Checking work could be read as delegation | The gap falls 1–3 pp; behavior is still 74–79% of it |
+| Occupation groups instead of tasks | Removes reliance on matching thousands of task statements | The gap is 33–42 pp; behavior is 90–96% of it |
+
+![Same-task gap under each robustness check](figures/robustness_gap.png)
+
+*Figure 12. The same-task gap per period under the baseline and each data-choice check, with 95% intervals. The fractional logit is not shown because it reproduces the baseline exactly. Occupation-group intervals are wider because there are only 22 groups. Source: `src/robustness_data.py`.*
+
+- **Every check keeps a large, significant gap in every period**, with behavior on the same task as the main source.
+- **Coding narrows the gap rather than creating it.** Coding is where consumers automate most, so it is where the platforms are closest.
+- **Two statements needed softening:**
+  - the gap is stable "within about 3 pp" (not ±1.5 pp);
+  - human-with-AI time predicts lower automation on both platforms only when validation counts as augmentation.
+
+## 12. Answer to the research question
+
+**Do businesses show a higher automation share than consumers on the same tasks?** Yes, by a wide margin. On the same task the API is 28–30 pp more automated in the weekly releases and 36–37 pp in the monthly release. About four-fifths of the overall gap comes from behavior on the same task, not from businesses choosing different tasks. The gap is not an artifact of how API conversations are recorded. It survives a bounded-outcome model, the removal of coding tasks, a broader automation definition and coarser task groups. Businesses hand off the *execution* of tasks, not the decisions, and the gap is widest on tasks people could do themselves.
+
+**Has the gap changed across releases?** Not meaningfully within either regime. In the weekly releases it stayed within about 3 pp, with coding tasks narrowing and typical tasks holding steady. In the monthly release it moved less than 1 pp. The ~8 pp step between regimes coincides with a change in how the data was collected, and it is not explained by Claude Code leaving the API data, so it is not read as a trend. With five periods in two regimes, any trend claim rests on very few observations.

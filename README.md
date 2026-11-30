@@ -34,6 +34,8 @@ venv/Scripts/python src/regression.py
 venv/Scripts/python src/decomposition.py
 venv/Scripts/python src/task_changes.py
 venv/Scripts/python src/task_changes_all.py
+venv/Scripts/python src/robustness_logit.py
+venv/Scripts/python src/robustness_data.py
 ```
 
 - `src/fetch.py`: downloads the data into git-ignored `data/` at the pinned commit and verifies checksums.
@@ -47,5 +49,7 @@ venv/Scripts/python src/task_changes_all.py
 - `src/decomposition.py`: splits each period's gap into behavior on the same task, task mix, and tasks on one platform only.
 - `src/task_changes.py`: follows a fixed subset of tasks (present in every period of a regime) across releases.
 - `src/task_changes_all.py`: follows every task across releases (continuing, new and dropped), with an exact decomposition of each change.
+- `src/robustness_logit.py`: fractional-logit robustness check of the regressions in `regression.py`.
+- `src/robustness_data.py`: data-choice robustness checks (no coding tasks, validation counted as automation, occupation groups instead of tasks) on the regression and decomposition.
 
 Write-ups: `NOTES.md` (provenance, verification, harmonization, raw examples) and `PROFILE.md` (exploratory profile).

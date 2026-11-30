@@ -113,6 +113,30 @@
     API automation fell faster), but shifts in usage pushed the other way, so the overall gap
     barely moved (−0.2 pp). Claude.ai's Nov → Feb drop came from shifting toward
     less-automated tasks, not from behavior on the same tasks
-- Upcoming:
-  - Fractional-logit robustness check for the regression (the outcome is bounded 0–100)
-  - Update PROFILE.md / prepare a summary of findings for the check-in
+
+**Week of Nov 16th 2026: No meeting
+- No work
+
+**Week of Nov 23rd 2026: No meeting Thanksgiving
+- Fractional-logit robustness check for the regression (src/robustness_logit.py, NOTES.md §14)
+  - Went back to the regression before the other checks: it carries the main conclusions, §10
+    flagged the bounded outcome (0–100%, many tasks at 0 or 100) as a weakness, and the other
+    checks re-run the same regressions, so its form had to be checked first
+  - 42 of 43 effects have the same sign and the same decision at alpha = 0.05; Model 1 is
+    reproduced exactly; Model 3's main finding (human-only ability and time widen the gap) holds
+  - The two disagreements are in the API monthly model (closest to 100%) and involve
+    characteristics already treated as unstable, so §10 stands
+  - Found that §10's weekly "gap at an average task" (38.0 pp) is 29.0 pp when averaged over
+    usage instead of at the unweighted average task, matching Model 1
+- Data-choice robustness checks (src/robustness_data.py, NOTES.md §15), criteria set before running
+  - No coding tasks: the gap gets 3.3–4.3 pp larger, so coding narrows the gap rather than
+    creating it. The jump at the June 2026 break is still +7.4 pp, so Claude Code leaving the
+    API data does not explain it
+  - Validation counted as automation: the gap falls 1–3 pp; behavior is still 74–79% of it.
+    Human-with-AI time stops predicting Claude.ai monthly automation, so that §10 claim depends
+    on the automation definition
+  - Occupation groups instead of tasks: the gap is 33–42 pp, so it does not depend on matching
+    individual tasks; only 4–10 points of §11's 16–19% task mix are between occupations
+  - Main conclusions hold in every check. Two statements softened: the gap is stable "within
+    about 3 pp" (not ±1.5 pp), and the human-with-AI time result depends on where validation is counted
+- Put together Powerpoint Presentation

@@ -992,3 +992,250 @@ The Nov 2025 → Feb 2026 step shows this most clearly: within tasks −2.49 pp,
 - **New and dropped are relative to what is published.** A task "appears" when it crosses the privacy threshold, not necessarily when people start using Claude for it.
 - **The same method caveats as §12 apply:** classifier and O*NET catalog changes within the weekly regime, one-week samples, regression to the mean for individual tasks, and many tests.
 - **The monthly regime has only one comparison,** a single month apart.
+
+## 14. Robustness check: fractional logit (`src/robustness_logit.py`)
+
+### Why go back to the regression
+After the decomposition (§11) and the task tracking (§12–13), I went back to the regression (§10) to check it before doing anything else. Three reasons:
+
+1. **The regression carries the main conclusions.** Model 1's same-task gap is the headline result. Models 2 and 3 are the only evidence for *which kinds of tasks* are automated more and where the gap is largest. §11 confirmed Model 1 by a different method, but nothing has independently checked Models 2 and 3.
+2. **§10 already flagged a specific weakness.** Its limitations list a linear model on a bounded outcome. Automation is between 0 and 100, and many weekly tasks sit exactly at 0 or 100. A linear model can predict outside the bounds, and it assumes a characteristic shifts automation by the same amount whether a task starts at 50% or at 98%. Near the top (where most API tasks are) that is unlikely, so the linear coefficients could be distorted.
+3. **The other robustness checks should come after this one.** Leaving out coding tasks, moving validation to automation, and broader task groups all re-run the same regressions on different data. If the regression's *form* were wrong, those checks would inherit the problem. So the method is checked first, and the data choices are deferred until this result is in.
+
+I added this as a new script and section; §10 is not changed. The comparison is against §10 as written.
+
+### Method
+**Fractional logit** (Papke & Wooldridge, 1996). The outcome is the share y = automation / 100, modelled with a logit link and a binomial quasi-likelihood. Predictions always stay between 0 and 100%, and effects can be smaller near the bounds than in the middle.
+- Same data, weights and task-clustered standard errors as §10. The script imports §10's sample construction, so the two versions use identical rows.
+- Logit coefficients are on the log-odds scale, so they are converted to **average marginal effects (AMEs)** in pp per 1 SD: the usage-weighted average, over the estimation sample, of how much a characteristic changes predicted automation. These are directly comparable with the linear coefficients.
+- Standard errors of AMEs use the delta method. statsmodels warns that clustered standard errors are not fully supported with this kind of weight. They were validated against Model 1, where the logit intervals reproduce the linear ones to two decimals (below).
+
+**How each model is checked:**
+- **Model 1 (same-task gap).** §10's version has one fixed effect per task × period, each with exactly two rows (API and Claude.ai). Its estimate is therefore the usage-weighted mean of the per-task API − Claude.ai differences. That assumes no functional form, so the bound cannot distort it. The check is a *saturated* fractional logit (API × period + period) on the same sample, which should reproduce §10 exactly.
+- **Model 2 (automation level).** No task fixed effects, so the logit uses exactly §10's specification: standardized characteristics + major group + period, per platform × regime.
+- **Model 3 (size of the gap).** A logit cannot absorb thousands of two-row task fixed effects: tasks at 100% on both platforms push their fixed effect to infinity, and the estimates would be badly biased. But every shared task appears once on each platform with the same weight, so the API indicator is uncorrelated with task effects *by design*. A **pooled** model is therefore valid: API, API × characteristics, the characteristics themselves, major group and period. To separate the two changes, it is run twice:
+  - as **linear pooled** WLS, which isolates the effect of dropping the fixed effects;
+  - as the **fractional logit**, which isolates the effect of the functional form.
+
+  For the logit, "gap at an average task" is the usage-weighted mean over task pairs of p(API) − p(Claude.ai), and each "API × characteristic" effect is the change in that gap per 1 SD, both in pp.
+
+**Hypotheses** (each effect, α = 0.05, two-sided, as in §10):
+- **H₀:** the average marginal effect is 0.
+- **H₁:** it is not 0.
+
+**What counts as robust, decided before running:** for each coefficient, the logit AME has the **same sign** as the linear coefficient and leads to the **same decision** at α = 0.05.
+
+### Results
+**Model 1: same-task gap** (pp):
+
+| Period | §10 linear | Fractional-logit AME | 95% CI (logit) | Same sign | Same decision |
+|:--|--:|--:|:--|:--|:--|
+| Aug 2025 | 29.0 | 29.0 | 26.42 to 31.67 | Yes | Yes |
+| Nov 2025 | 30.2 | 30.2 | 25.66 to 34.73 | Yes | Yes |
+| Feb 2026 | 27.7 | 27.7 | 24.32 to 31.15 | Yes | Yes |
+| Apr 2026 | 36.3 | 36.3 | 33.84 to 38.86 | Yes | Yes |
+| May 2026 | 36.9 | 36.9 | 34.48 to 39.31 | Yes | Yes |
+
+The estimates and intervals match §10, which confirms that Model 1 does not depend on functional form and that the clustered standard errors are correct.
+
+**Model 2: automation level** (pp per 1 SD; linear → logit AME; \* = reject H₀):
+
+| Characteristic | API weekly | Claude.ai weekly | API monthly | Claude.ai monthly |
+|:--|:--|:--|:--|:--|
+| Human education (years) | −6.05\* → −5.43\* | −1.69 → −1.71 | +1.26\* → +1.16\* | +0.12 → +0.30 |
+| log human-only time | +4.20\* → +3.79\* | −1.53 → −1.39 | **−0.73 → −1.20\*** | −9.91\* → −9.87\* |
+| log human-with-AI time | −3.46\* → −3.35\* | −6.55\* → −6.48\* | −4.01\* → −3.07\* | −4.95\* → −5.05\* |
+| Multitasking (%) | +1.40\* → +1.19\* | −2.80\* → −2.77\* | **−0.49 → +0.02** | +1.15 → +1.27 |
+| Human-only ability (%) | +0.32 → +0.07 | −9.27\* → −8.98\* | −1.96\* → −1.51\* | −9.75\* → −9.73\* |
+| Work use (%) | +8.63\* → +7.25\* | +5.78\* → +5.71\* | +1.22\* → +0.69\* | +4.98\* → +4.93\* |
+
+**Model 3: size of the same-task gap** (pp; \* = reject H₀):
+
+| Term | Weekly: §10 FE | Weekly: linear pooled | Weekly: logit AME | Monthly: §10 FE | Monthly: linear pooled | Monthly: logit AME |
+|:--|--:|--:|--:|--:|--:|--:|
+| API gap at an average task | 38.0\* | 29.0\* | 29.0\* | 36.3\* | 36.6\* | 36.6\* |
+| API × Human education | −3.22\* | −3.22\* | −3.52\* | −2.71 | −2.71 | −2.14 |
+| API × log human-only time | +8.38\* | +8.38\* | +7.79\* | +13.4\* | +13.4\* | +11.3\* |
+| API × log human-with-AI time | −1.52 | −1.52 | −1.02 | +5.89\* | +5.89\* | +5.76\* |
+| API × Multitasking | −0.33 | −0.33 | −0.05 | −7.63\* | −7.63\* | −7.51\* |
+| API × Human-only ability | +8.43\* | +8.43\* | +8.83\* | +13.8\* | +13.8\* | +12.4\* |
+| API × Work use | +3.80\* | +3.80\* | +2.71\* | −0.82 | −0.82 | −1.95 |
+
+**Agreement summary:**
+
+| Model | Terms | Same sign | Same decision |
+|:--|--:|--:|--:|
+| Model 1 (5 periods) | 5 | 5 | 5 |
+| Model 2, API weekly | 6 | 6 | 6 |
+| Model 2, Claude.ai weekly | 6 | 6 | 6 |
+| Model 2, API monthly | 6 | 5 | 5 |
+| Model 2, Claude.ai monthly | 6 | 6 | 6 |
+| Model 3, weekly | 7 | 7 | 7 |
+| Model 3, monthly | 7 | 7 | 7 |
+| **Total** | **43** | **42** | **42** |
+
+### Conclusions
+- **The regression is robust to the functional form.** Of 43 effects, 42 have the same sign and 42 the same decision at α = 0.05. Sizes are close: most logit AMEs are within about 1 pp of the linear coefficients, and the largest differences are 2.1 pp (Model 3, monthly human-only time: 13.4 → 11.3) and about 1.4 pp (Model 3, monthly human-only ability: 13.8 → 12.4; Model 2, API weekly work use: 8.63 → 7.25).
+- **Model 1 is unaffected by construction.** The same-task gap (28–30 pp weekly, 36–37 pp monthly) is a weighted mean of paired differences, and the saturated logit reproduces it exactly.
+- **Model 3's main findings hold.** Human-only ability and human-only time widen the gap in both regimes under the logit too: +8.8 and +7.8 pp weekly, +12.4 and +11.3 pp monthly. The logit effects are slightly smaller in the monthly regime, as expected: API automation there is about 94%, close to the upper bound, which a logit pulls in.
+- **Dropping the fixed effects in Model 3 changes nothing except the average gap.** Every interaction coefficient is *identical* between §10's fixed-effects model and the pooled linear model, which confirms the balanced-pairs argument. The only difference is the "gap at an average task" in the weekly regime (38.0 vs 29.0 pp). The two models evaluate it at different points:
+  - §10's fixed-effects model gives the gap at the *unweighted* average task (all characteristics at 0);
+  - the pooled models average the gap over task pairs *weighted by usage*.
+
+  29.0 pp matches Model 1's weighted weekly gaps (28–30), so §10's note about γ is now confirmed directly. This is a difference in what is being averaged, not in robustness.
+- **The two disagreements are both in the API monthly model,** which sits closest to the 100% bound:
+  - **Human-only time:** −0.73 (not significant) becomes −1.20 (significant).
+  - **Multitasking:** −0.49 becomes +0.02, a sign flip, but not significant in either version.
+
+  Neither characteristic was treated as a stable predictor in §10, because both change sign or significance between regimes. So the disagreements do not affect any conclusion.
+
+**Overall:** §10's conclusions stand without revision. The bounded outcome does not drive the results.
+
+### Limitations
+- **Model 3 is checked in pooled form.** A fractional logit with task fixed effects is not feasible here, so the logit check relies on the balanced-pairs design. That design is confirmed by the identical linear pooled and fixed-effects interaction coefficients.
+- **Clustered standard errors with weights** are flagged by statsmodels as not fully supported. They are validated only indirectly, through the exact match in Model 1.
+- **The same limitations as §10 apply:** associations, not causes; few periods; Aug 2025 is missing from Models 2–3; and the task characteristics are estimated by Claude.
+
+### Next step
+The remaining checks are deferred until now, so that they run on a regression whose form has been validated:
+- leave out coding tasks (Computer & Mathematical, the area affected by Claude Code);
+- count validation as automation instead of augmentation;
+- use broader task groups (occupation groups instead of individual tasks).
+
+## 15. Robustness checks: data choices (`src/robustness_data.py`)
+
+### Why these checks, and why now
+§14 showed the regression's *form* is sound: a fractional logit gives the same answers. What it could not test is whether the results depend on **choices about the data**. Three choices could plausibly create or inflate the gap:
+
+1. **Coding tasks.** Computer & Mathematical tasks are 51–53% of API classified usage in the weekly releases (28% monthly) and 20–40% of Claude.ai's. Claude Code is in the API data of the weekly releases but not the monthly one (§3). If the gap were mostly a coding effect, it would not describe businesses in general, and the step at the regime break could just be Claude Code leaving.
+2. **The automation definition.** Validation (the user asks Claude to check their work) counts as augmentation in the main definition. It could also be read as handing work to the AI. Validation is 1.5–4.3% of classified conversations, so moving it could change levels by a few points. It is mostly more common on Claude.ai, which would narrow the gap.
+3. **Matching individual tasks.** Every same-task result depends on matching thousands of task statements across platforms, many of them small and noisy (§12–13). Collapsing tasks into the 22 SOC major groups removes that dependence.
+
+Each check changes **one** choice and re-runs the main analyses. The first two re-run Model 1, the decomposition and Models 2–3. The occupation-group check re-runs Model 1 and the decomposition only, because 22 groups are too few rows for Models 2–3. A baseline run on the unmodified panel reproduces §10 and §11 exactly, which confirms the script uses the same samples. As in §14, this is a new script and section; nothing earlier is changed.
+
+### Method
+| Check | What changes |
+|:--|:--|
+| **No coding** | Drop every Computer & Mathematical task (both platforms, all periods). |
+| **Validation = automation** | automation = directive + feedback loop + validation. The five patterns sum to 100, so the "classified" denominator is unchanged. |
+| **Occupation groups** | One row per major group × platform × period. Group automation is the classified-usage-weighted mean of its published tasks; the Model 1 weight is the group's combined usage. Tasks with no major group (0% of weekly usage, 9–14% monthly) are excluded. Standard errors are clustered by group (22 clusters). |
+
+Hypotheses are the same as in §10 and §11, at α = 0.05.
+
+**What counts as robust, decided before running:**
+
+| Criterion | Conclusion it protects |
+|:--|:--|
+| **C1** The same-task gap is positive and significant in every period. | Businesses automate the same tasks more (§10 Model 1). |
+| **C2** The gap moves by less than 3 pp (max − min) within each regime. | The gap is practically stable within each regime (§10). |
+| **C3** Behavior on the same task is more than half the gap in every period. | The gap is mainly behavior, not task mix (§11). |
+| **C4** Work use (+) and human-with-AI time (−) are significant in the same direction on both platforms and in both regimes. | §10 Model 2's two consistent predictors. |
+| **C5** Human-only ability and human-only time widen the gap significantly in both regimes. | §10 Model 3's main finding. |
+
+C4 and C5 do not apply to the occupation-group check.
+
+### Results
+**Model 1: same-task gap** (pp; \* = reject H₀: gap = 0; 95% CI in brackets):
+
+| Period | Baseline (§10) | No coding | Validation = automation | Occupation groups |
+|:--|:--|:--|:--|:--|
+| Aug 2025 | 29.0\* [26.4, 31.7] | 32.4\* [30.4, 34.4] | 27.1\* [24.6, 29.7] | 34.1\* [28.1, 40.1] |
+| Nov 2025 | 30.2\* [25.7, 34.7] | 34.5\* [31.1, 37.8] | 29.1\* [24.7, 33.5] | 34.5\* [26.0, 42.9] |
+| Feb 2026 | 27.7\* [24.3, 31.1] | 31.2\* [28.1, 34.2] | 26.0\* [22.7, 29.4] | 32.6\* [25.3, 39.8] |
+| Apr 2026 | 36.3\* [33.8, 38.9] | 39.8\* [37.2, 42.4] | 33.7\* [31.3, 36.1] | 41.6\* [33.1, 50.1] |
+| May 2026 | 36.9\* [34.5, 39.3] | 40.3\* [37.8, 42.8] | 34.2\* [31.8, 36.5] | 42.4\* [34.1, 50.7] |
+| *Units* | 1,192–1,814 tasks | 973–1,570 tasks | 1,192–1,814 tasks | 22 groups |
+
+**Movements in the gap** (pp):
+
+| Check | Weekly range | Monthly range | Monthly mean − weekly mean | Wald tests within regimes |
+|:--|--:|--:|--:|:--|
+| Baseline | 2.46 | 0.55 | +7.63 | reject H₀ in both regimes |
+| No coding | 3.27 | 0.55 | +7.37 | reject H₀ in both regimes |
+| Validation = automation | 3.07 | 0.51 | +6.51 | reject H₀ in both regimes |
+| Occupation groups | 1.90 | 0.82 | +8.29 | reject H₀ in both regimes |
+
+In every check the weekly gap has the same shape: up from Aug to Nov 2025, then down in Feb 2026.
+
+![Same-task gap under each robustness check](figures/robustness_gap.png)
+
+*Figure: the same-task gap per period under the baseline and each check, with 95% intervals. Source: `src/robustness_data.py`.*
+
+**Decomposition** (share of the gap, %; Shapley average):
+
+| Check | Behavior | Task mix | One platform only |
+|:--|--:|--:|--:|
+| Baseline (§11) | 77–83 | 16–19 | 0–4 |
+| No coding | 73–82 | 17–24 | 0–4 |
+| Validation = automation | 74–79 | 19–22 | 1–5 |
+| Occupation groups | 90–96 | 4–10 | 0 |
+
+**Model 2: automation level** (pp per 1 SD; \* = reject H₀). Only the characteristics behind C4, plus human-only ability:
+
+| Characteristic | Check | API weekly | Claude.ai weekly | API monthly | Claude.ai monthly |
+|:--|:--|--:|--:|--:|--:|
+| Work use (%) | Baseline | +8.63\* | +5.78\* | +1.22\* | +4.98\* |
+| | No coding | +7.23\* | +3.87\* | +1.47\* | +3.75\* |
+| | Validation = automation | +7.99\* | +4.12\* | +1.33\* | +4.54\* |
+| log human-with-AI time | Baseline | −3.46\* | −6.55\* | −4.01\* | −4.95\* |
+| | No coding | −4.03\* | −9.48\* | −5.24\* | −8.08\* |
+| | Validation = automation | −3.87\* | −5.29\* | −3.06\* | **−1.61** |
+| Human-only ability (%) | Baseline | +0.32 | −9.27\* | −1.96\* | −9.75\* |
+| | No coding | +1.66\* | −3.69\* | −2.38\* | −7.37\* |
+| | Validation = automation | −0.25 | −8.47\* | −1.73\* | −8.20\* |
+
+As in §10, the other characteristics (education, human-only time, multitasking) change sign or significance between checks, platforms or regimes. For example, Claude.ai weekly human-only time goes from −1.53 to +4.41\* without coding.
+
+**Model 3: size of the same-task gap** (pp; \* = reject H₀):
+
+| Term | Baseline weekly | Baseline monthly | No coding weekly | No coding monthly | Validation weekly | Validation monthly |
+|:--|--:|--:|--:|--:|--:|--:|
+| API gap at an average task | +38.0\* | +36.3\* | +39.0\* | +38.7\* | +36.0\* | +33.5\* |
+| API × Human education | −3.22\* | −2.71 | −1.41 | −2.64 | −3.65\* | −3.50\* |
+| API × log human-only time | **+8.38\*** | **+13.4\*** | **+7.33\*** | **+7.86\*** | **+7.79\*** | **+15.4\*** |
+| API × log human-with-AI time | −1.52 | +5.89\* | −0.90 | +8.52\* | −1.95 | +3.37\* |
+| API × Multitasking | −0.33 | −7.63\* | −0.96 | −6.95\* | −0.59 | −4.95\* |
+| API × Human-only ability | **+8.43\*** | **+13.8\*** | **+5.84\*** | **+11.0\*** | **+7.40\*** | **+13.4\*** |
+| API × Work use | +3.80\* | −0.82 | +5.00\* | +1.87 | +3.95\* | −2.01 |
+
+**Summary against the pre-set criteria:**
+
+| Check | C1 gap > 0 | C2 stable (< 3 pp) | C3 behavior > 50% | C4 Model 2 predictors | C5 Model 3 finding |
+|:--|:--|:--|:--|:--|:--|
+| Baseline | Yes | Yes | Yes | Yes | Yes |
+| No coding | Yes | **No** (3.27 pp) | Yes | Yes | Yes |
+| Validation = automation | Yes | **No** (3.07 pp) | Yes | **No** (1 of 8) | Yes |
+| Occupation groups | Yes | Yes | Yes | n/a | n/a |
+
+### Conclusions
+**C1, gap exists: holds in every check.** On the same task (or the same occupation group), the API is 26–42 pp more automated than Claude.ai in every period, and every interval excludes 0.
+
+**Coding tasks do not drive the gap. They narrow it.**
+- Without coding tasks the same-task gap is 3.3–4.3 pp *larger* in every period (32–34 pp weekly, 40 pp monthly). Coding is where consumers automate most, so it is where the platforms are closest. This matches §12, where big coding tasks were the ones whose gap narrowed.
+- **The step at the regime break is not a coding effect.** It is +7.4 pp without coding, against +7.6 pp in the baseline. So removing Claude Code from the API data does not explain the jump. The other method changes at the break (sampling, monthly aggregation, the O\*NET catalog, Cowork) remain the explanation, and cross-regime levels are still not compared.
+- Model 3's finding holds without coding, although the monthly human-only time effect is smaller (13.4 → 7.9 pp). Part of that effect in the monthly data came from coding tasks.
+
+**Counting validation as automation narrows the gap slightly and changes nothing else that matters.**
+- The gap falls by 1–2 pp in the weekly releases and about 2.7 pp in the monthly release. Claude.ai users ask for validation more often in every period except Nov 2025, where the two are about equal (4.2% vs 4.3%). In the monthly release the difference is about 2 to 1 (3.1% vs 1.5–1.7%). So counting validation as automation adds more to Claude.ai's automation, most of all in the monthly release.
+- Behavior stays 74–79% of the gap, and Model 3's two main effects hold in both regimes.
+- **C4 fails on one of eight effects.** Human-with-AI time on Claude.ai monthly weakens from −4.95\* to −1.61 (not significant). That makes sense: tasks with long human-with-AI time involve back-and-forth, and checking work is part of that back-and-forth, so moving validation into automation partly cancels the effect. Work use still holds everywhere. §10's claim that human-with-AI time predicts automation on both platforms depends on validation being counted as augmentation, and should be stated with that caveat.
+
+**Occupation groups confirm the gap is not an artifact of task matching, and put task mix in perspective.**
+- The same-group gap is 33–34 pp weekly and 42 pp monthly. Intervals are wider with only 22 clusters, but every one excludes 0.
+- Behavior rises to 90–96% of the gap and task mix falls to 4–10%. At the group level, "behavior" also contains which tasks are chosen *within* each occupation. So of §11's 16–19% task mix, only 4–10 points come from businesses using Claude for different *occupations*. The rest is different tasks within the same occupation, for example which kinds of coding.
+
+**C2, stability: borderline.** The threshold was set before running. Without coding the weekly range is 3.27 pp, and with validation as automation it is 3.07 pp, just over 3 pp; the baseline is 2.46 pp. The monthly range stays below 1 pp in every check. Within-regime differences are statistically significant in every check (as in §10), and the weekly movement has the same Nov-up, Feb-down shape everywhere. So the gap is stable relative to its size (a 3 pp range on a gap of about 30 pp), but "within ±1.5 pp" from §10 is specific to the main definition. A safer wording is "within about 3 pp".
+
+**Overall:** the main conclusions of §10–§11 hold under all three data choices:
+- businesses automate the same tasks far more than consumers;
+- the gap is mainly behavior on the same task;
+- the gap is largest on tasks people can do themselves and tasks that take people long.
+
+Two statements need softening: the gap's stability ("within about 3 pp", not ±1.5 pp), and human-with-AI time as a predictor on both platforms (it depends on where validation is counted).
+
+### Limitations
+- **Major-group gaps in the monthly data.** 9–14% of monthly classified usage has no major group (§3). Those tasks stay in the no-coding sample, so a few coding tasks may remain in the monthly no-coding results, and they are left out of the occupation-group check.
+- **Few clusters at the group level.** With 22 clusters, the clustered standard errors are less reliable, so the occupation-group intervals are indicative.
+- **No bootstrap intervals for the decomposition variants.** Only point estimates are reported here. The baseline's intervals (§11) were narrow relative to the gap between behavior and mix, and every variant keeps behavior well above half.
+- **One choice at a time.** The checks are not combined, for example no coding *and* validation as automation together.
+- **The C2 threshold (3 pp) is a judgment call.** It was fixed before running, and the results sit right at it.
