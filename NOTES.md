@@ -1097,7 +1097,7 @@ The estimates and intervals match §10, which confirms that Model 1 does not dep
 - **The same limitations as §10 apply:** associations, not causes; few periods; Aug 2025 is missing from Models 2–3; and the task characteristics are estimated by Claude.
 
 ### Next step
-The remaining checks are deferred until now, so that they run on a regression whose form has been validated:
+The remaining checks were deferred until now, so that they run on a regression whose form has been validated:
 - leave out coding tasks (Computer & Mathematical, the area affected by Claude Code);
 - count validation as automation instead of augmentation;
 - use broader task groups (occupation groups instead of individual tasks).
@@ -1156,10 +1156,6 @@ C4 and C5 do not apply to the occupation-group check.
 | Occupation groups | 1.90 | 0.82 | +8.29 | reject H₀ in both regimes |
 
 In every check the weekly gap has the same shape: up from Aug to Nov 2025, then down in Feb 2026.
-
-![Same-task gap under each robustness check](figures/robustness_gap.png)
-
-*Figure: the same-task gap per period under the baseline and each check, with 95% intervals. Source: `src/robustness_data.py`.*
 
 **Decomposition** (share of the gap, %; Shapley average):
 
